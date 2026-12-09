@@ -1,0 +1,8 @@
+# Never commit real user lists or credentials
+*.csv
+!scripts/users.sample.csv
+
+# Virtual machine disks and backups
+*.qcow2
+*.iso
+*.bak
