@@ -2,14 +2,15 @@
 
 I built and ran a small company's IT environment on KVM instead of six separate exercises. One Active Directory domain is the identity layer, and every other lab plugs into it: networking, ticketing, file server and backup, cloud identity and security hygiene.
 
-**Status:** Phase 0 (Active Directory) is complete and documented. The other phases are in progress, and their status is listed below.
+**Status:** Phase 0 (Active Directory) and Phase 1 (network) are complete and documented. The other phases are in progress, and their status is listed below.
 
 ---
 
 ## Quick links
 
 - [Active Directory lab write-up](docs/01-active-directory.md) (screenshots, proof, break/fix log)
-- [Break/fix log](docs/01-active-directory.md#5-break-and-fix-log)
+- [Network lab write-up](docs/02-network.md) (OPNsense, segments, firewall rules, break/fix log)
+- Break/fix logs: [Active Directory](docs/01-active-directory.md#5-break-and-fix-log) and [network](docs/02-network.md#4-break-and-fix-log)
 
 ---
 
@@ -18,7 +19,7 @@ I built and ran a small company's IT environment on KVM instead of six separate 
 | Phase | Lab | Status | Write-up |
 | --- | --- | --- | --- |
 | 0 | Active Directory (domain, users, GPO, file shares, recovery) | Complete | [docs/01-active-directory.md](docs/01-active-directory.md) |
-| 1 | Network and troubleshooting (router, segments, DHCP relay) | Planned | |
+| 1 | Network and troubleshooting (router, segments, firewall, DHCP relay) | Complete | [docs/02-network.md](docs/02-network.md) |
 | 2 | Ticketing system (GLPI with AD login) | Planned | |
 | 3 | File server and backup restore | Planned | |
 | 4 | Microsoft 365 / Google Workspace (identity sync, MFA) | Planned | |
@@ -38,25 +39,40 @@ I update this table as each phase is finished and tested. A phase is marked comp
 
 | Machine | Role | OS | IP address | RAM / disk |
 | --- | --- | --- | --- | --- |
+| FW01 | Router, firewall, DHCP relay | OPNsense | One address per segment (see below) | 2 GB / 10 GB |
 | DC01 | Domain controller: AD DS, DNS, DHCP | Windows Server 2022 Standard (Evaluation) | 192.168.100.10 | 2 GB / 40 GB |
 | DC02 | Second domain controller (replication and failover test) | Windows Server 2022 Standard (Evaluation) | 192.168.100.20 | 1.5 GB / 20 GB |
 | FS01 | File server: HR, IT and Sales shares | Windows Server 2022 Standard (Evaluation) | 192.168.100.30 | 2 GB / 20 GB |
-| Client | Domain-joined workstation | Windows 10 | DHCP (one reserved) | 3 GB / 30 GB |
+| Client | Domain-joined workstation | Windows 10 | DHCP from DC01 (Users segment) | 3 GB / 30 GB |
 
-### Target network (Phase 1, planned)
+### Network (Phase 1)
 
-The current lab runs on `192.168.100.0/24`. In Phase 1 this range becomes the Servers segment, and the other segments are added around it. The ranges below are the plan and may change.
+FW01 sits between the segments. Its WAN is on the libvirt NAT network, and every internal segment is an isolated libvirt network, so all traffic between segments passes through FW01 and the firewall rules are enforced.
 
-| Segment | Subnet | Purpose |
-| --- | --- | --- |
-| Management | 10.10.10.0/24 | Router admin, RSAT workstation |
-| Servers | 192.168.100.0/24 (existing) | Domain controllers, file server, ticketing |
-| Users | 10.10.30.0/24 | Windows clients |
-| Guest | 10.10.40.0/24 | Untrusted test devices |
+| Segment | libvirt network | Subnet | FW01 address | Purpose |
+| --- | --- | --- | --- | --- |
+| WAN | `default` (NAT) | 192.168.122.0/24 | DHCP from the host | Internet access for the lab |
+| Management | `lab-mgmt` | 10.10.10.0/24 | 10.10.10.1 | Router admin from the host |
+| Servers | `lab-servers` | 192.168.100.0/24 | 192.168.100.1 | Domain controllers and file server |
+| Users | `lab-users` | 10.10.30.0/24 | 10.10.30.1 | Windows clients (DHCP relayed to DC01) |
+| Guest | `lab-guest` | 10.10.40.0/24 | 10.10.40.1 | Untrusted test devices |
+
+```mermaid
+flowchart TB
+    Internet((Internet)) --- Host[Pop!_OS host]
+    Host --- WAN[libvirt default NAT]
+    WAN --- FW01[FW01 OPNsense]
+    FW01 --- MGMT[MGMT 10.10.10.0/24]
+    FW01 --- SRV[SERVERS 192.168.100.0/24<br/>DC01 DC02 FS01]
+    FW01 --- USR[USERS 10.10.30.0/24<br/>Win10 client]
+    FW01 --- GST[GUEST 10.10.40.0/24]
+```
 
 ---
 
-## What I built (Phase 0: Active Directory)
+## What I built
+
+### Phase 0: Active Directory
 
 - Promoted a domain controller and created the `lab.local` domain, with static addressing, DNS and a DHCP scope (including one reservation).
 - Joined a Windows 10 client to the domain and signed in with domain users.
@@ -66,11 +82,21 @@ The current lab runs on `192.168.100.0/24`. In Phase 1 this range becomes the Se
 - Created department shares with share and NTFS permissions, proved that a user from one department cannot open another department's folder, and checked results with the Effective Access tab.
 - Delegated password resets to the IT-team group (least privilege), enabled the AD Recycle Bin, took a System State backup, added a second domain controller and tested login with the first one off, and managed the domain from a client with RSAT.
 
+### Phase 1: Network and troubleshooting
+
+- Built FW01, an OPNsense VM with five virtio network cards, one per segment, and four isolated libvirt networks plus the NAT network for its WAN.
+- Moved DC01, DC02 and FS01 onto a new `lab-servers` network without changing their addresses, pointed their gateway at FW01, and confirmed replication still worked.
+- Created a DHCP scope on DC01 for the Users segment and relayed it through FW01, then moved the client and cleaned stale DNS records, added a reverse zone and registered the new subnets in AD Sites and Services.
+- Wrote firewall rules per segment with aliases for the AD ports and the domain controllers: the client can log in, open shares and browse, and guests are isolated from every internal network.
+- Tested the result with an eight-case test matrix, and used the OPNsense Live View to see which rule allowed or blocked each connection.
+
 ---
 
 ## Break/fix scenarios
 
-Each failure was caused on purpose, diagnosed, fixed and verified. The full write-ups with screenshots are in the [AD write-up](docs/01-active-directory.md#5-break-and-fix-log).
+Each failure was caused on purpose, diagnosed, fixed and verified. The full write-ups with screenshots are in the [AD write-up](docs/01-active-directory.md#5-break-and-fix-log) and the [network write-up](docs/02-network.md#4-break-and-fix-log).
+
+### Phase 0: Active Directory
 
 | Failure | Symptom | Root cause | Fix |
 | --- | --- | --- | --- |
@@ -81,11 +107,21 @@ Each failure was caused on purpose, diagnosed, fixed and verified. The full writ
 | Domain controller offline | New logins and shares fail | Single DC | Started the DC; added a second DC and tested login with DC01 off |
 | DC replication failure | `repadmin /showrepl` reported a DNS lookup failure | Stale DNS records after IP changes | Removed old A records, checked with `dcdiag /q`, forced `repadmin /syncall /AdeP`, confirmed with `repadmin /replsummary` |
 
+### Phase 1: Network
+
+| Failure                           | Symptom                                                | Root cause                                   | Fix                                                                     |
+| --------------------------------- | ------------------------------------------------------ | -------------------------------------------- | ----------------------------------------------------------------------- |
+| Wrong gateway on the client       | Client reaches 10.10.30.x but not DC01 or the internet | Gateway set to 10.10.30.5 instead of FW01    | Set the gateway to the FW01 Users address, checked with `ipconfig /all` |
+| DHCP relay disabled               | Client gets a 169.254.x.x address                      | DHCP relay service off on FW01               | Re-enabled the relay and renewed the lease                              |
+| Block rule above the AD pass rule | Most Users traffic blocked                             | Rule order on the Users interface            | Moved the block rule below the AD rule, confirmed in Live View          |
+| Guest isolation rule missing      | Guest device reaches internal networks                 | Block rule for private networks was disabled | Re-enabled the rule                                                     |
+| RPC ports blocked                 | `gpupdate /force` fails and `gpmc.msc` will not open   | `AD_Ports` alias missing 49152-65535         | Added the dynamic RPC range to the alias                                |
+
 ---
 
 ## Skills shown
 
-Active Directory administration, DNS and DHCP, Group Policy, NTFS and share permissions, PowerShell automation, backup and recovery basics, least-privilege delegation, KVM virtualization, structured troubleshooting and documentation.
+Active Directory administration, DNS and DHCP, Group Policy, NTFS and share permissions, PowerShell automation, backup and recovery basics, least-privilege delegation, network segmentation, OPNsense firewall rules, DHCP relay, firewall log analysis, KVM and libvirt networking, structured troubleshooting and documentation.
 
 ---
 
@@ -97,20 +133,21 @@ it-homelab/
 ├── .gitignore
 ├── docs/
 │   ├── 01-active-directory.md
+│   ├── 02-network.md
 │   └── images/            screenshots
 └── scripts/
     ├── create-users-from-csv.ps1
     └── users.sample.csv
 ```
- 
----
 
+---
 
 ## Notes
 
 - This is a lab built for learning. All names, users and passwords are fictional, and no real credentials appear in this repository.
+- The OPNsense configuration export is not published because it contains secrets.
 - Phases marked "Planned" are not done yet and are listed so the full scope is clear.
 
-## Author & Contact 
+## Author & Contact
 
 **Omar Ben Abdelaziz Adafer** · [LinkedIn](https://www.linkedin.com/in/omar-ben-abdelaziz-adafer/)
