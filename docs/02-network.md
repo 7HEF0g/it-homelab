@@ -67,7 +67,7 @@ I created the isolated libvirt networks, built FW01 with one network card per se
 | Checklist item                              | What I did                                                                                                                                                 | Screenshot and proof |
 | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
 | Isolated networks for MGMT, USERS and GUEST | Defined `lab-mgmt`, `lab-users` and `lab-guest` with `virsh net-define`, started them and set autostart. Only `lab-mgmt` has a host address (10.10.10.254) | Figure 1.01          |
-| Network for the servers                     | Defined `lab-servers` with no `<forward>` and no DHCP                                                                                                      | Figure 1.02          |
+| Network for the servers                     | Defined `lab-servers` with no host IP and no DHCP, so FW01 can own 192.168.100.1                                                                           | Figure 1.02          |
 | Create FW01                                 | OPNsense ISO, 2 GB RAM, 2 vCPU, 10 GB thin qcow2, five virtio NICs: WAN, MGMT, SERVERS, USERS, GUEST                                                       | Figure 1.03          |
 | Install and assign interfaces               | vtnet0 WAN, vtnet1 MGMT, vtnet2 SERVERS, vtnet3 USERS, vtnet4 GUEST, with the static addresses from the IP plan                                            | Figure 1.04          |
 | Web UI and hardening                        | Opened https://10.10.10.1 from the host, changed the default password, set the hostname FW01 and domain lab.local.                                         | Figure 1.05          |
@@ -78,7 +78,7 @@ I created the isolated libvirt networks, built FW01 with one network card per se
 *Figure 1.01 : All lab networks active with autostart enabled*
 ![All lab networks active with autostart enabled ](images/NET-1-01-net-list.png)
 
-*Figure 1.02 : `lab-servers` XML: no `<forward>` and no `<dhcp>`*
+*Figure 1.02 : `lab-servers` XML: no `<forward>`, no `<ip>` and no `<dhcp>`*
 ![`lab-servers` XML: no `<forward>`, no `<ip>` and no `<dhcp>` ](images/NET-1-02-servers-net-xml.png)
 
 *Figure 1.03 : FW01 hardware: five NICs in order, one for each segment*
