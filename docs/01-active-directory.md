@@ -12,7 +12,7 @@ I built a working Active Directory domain, lab.local, on KVM and used it to prac
 | FS01    | HR, IT and Sales shares                     | Windows Server 2022 Standard Evaluation | 192.168.100.30      | 2 GB / 20 GB   |
 | Client  | Domain-joined workstation                   | Windows 10                              | DHCP (one reserved) | 3 GB / 30 GB   |
 
-Hypervisor: KVM with libvirt on Pop!\_OS, 16 GB RAM, Ryzen 5 PRO 5650G.
+Hypervisor: KVM with libvirt on Pop!\_OS, 16 GB RAM, Ryzen 5 PRO 5655G.
 
 ## 1. Core setup
 

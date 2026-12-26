@@ -33,7 +33,7 @@ flowchart TB
 ```
 
 
-Hypervisor: KVM with libvirt on Pop!\_OS, 16 GB RAM, Ryzen 5 PRO 5650G.
+Hypervisor: KVM with libvirt on Pop!\_OS, 16 GB RAM, Ryzen 5 PRO 5655G.
 
 ## 0. Baseline before any change
 
